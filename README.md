@@ -480,3 +480,135 @@ python -m unittest discover -s tests -v
 ```
 
 These tests validate CLI arguments and configuration without running diagnosis.
+
+## 14. Full Benchmark Runner (API-Config-Driven)
+
+The repository includes a Python runner for executing the selected benchmark datasets with one or more model configurations. A separate `.sh` launcher is not required; the same Python script can be used on Linux and Windows.
+
+Place `run_all_benchmarks_api_config.py` in the project root, beside `independent_apps/`.
+
+### 14.1 Model Selection Through API Config Files
+
+The runner reads the `model`, `api_key`, and `base_url` fields from each API configuration file using the project's API-config loader.
+
+By default, the runner automatically discovers these filenames in the project root:
+
+```text
+api_config.json
+api_config1.json
+api_config2.json
+api_config3.json
+...
+```
+
+`api_config.example.json` is not selected. Each discovered configuration file represents one complete pass over the datasets listed in `RUN_DATASETS`:
+
+
+Automatic discovery can be replaced with an explicit selection near the top of the runner:
+
+```python
+# Default: automatically discover api_config.json and numbered variants.
+API_CONFIG_FILES = None
+
+# Alternatively, uncomment ONE of the following assignments:
+# API_CONFIG_FILES = ["api_config2.json"]
+# API_CONFIG_FILES = ["api_config1.json", "api_config2.json"]
+```
+
+Relative paths are resolved from the project root. Absolute paths are also accepted. If the files are stored outside the project root, specify their absolute paths in `API_CONFIG_FILES`.
+
+### 14.2 API Config Format
+
+Each file must contain all three fields:
+
+```json
+{
+  "api_key": "<YOUR_API_KEY>",
+  "base_url": "https://your-api-endpoint/v1",
+  "model": "your-model-id"
+}
+```
+
+- `api_key`: API credential used by the diagnosis process.
+- `base_url`: API-compatible endpoint used by the diagnosis process.
+- `model`: Model identifier passed to the diagnosis CLI for this run.
+
+The `model` field is required by this batch runner. The underlying CLI may support a default model in other usage modes, but this runner needs an explicit model in each file to identify and separate the corresponding experiment.
+
+The API key is loaded from the file but is never printed in the console or included in output-directory names. Do not commit real API configuration files; `.gitignore` excludes `api_config*.json`.
+
+### 14.3 Dataset Selection and Paths
+
+By default, `RUN_DATASETS` contains all five dataset splits:
+
+```python
+RUN_DATASETS = [
+    "who_when_algorithm",
+    "who_when_handcrafted",
+    "trail_gaia",
+    "trail_swe_bench",
+    "maadbench",
+]
+```
+
+Edit this list if only a subset of datasets is required. The per-dataset diagnosis and evaluation settings remain defined in `DATASET_CONFIGS`; adding another API config does not change those settings.
+
+The script should be placed in the project root. The default data root is also the project root. If the benchmark data is stored elsewhere, set `DATA_ROOT_OVERRIDE` near the top of the script, or set the environment variable before execution:
+
+```bash
+export TRACE_DIAGNOSIS_DATA_ROOT="/path/to/benchmark-data"
+```
+
+That directory should contain the expected `Who&When/`, TRAIL Parquet files, and `Data/gpt-4.1/` layout. If the Python runner is stored outside the project root, set `PROJECT_ROOT_OVERRIDE` to the directory containing `independent_apps/`.
+
+### 14.4 Dry Run and Full Execution
+
+`DRY_RUN = True` is the default. A dry run validates the API config files, dataset paths, and dataset-specific CLI arguments, and prints the planned commands. It does not make model API requests or create graph, checkpoint, or evaluation files. The API config files and input datasets must still exist.
+
+After checking the printed model identifiers, endpoints, paths, and commands, change:
+
+```python
+DRY_RUN = False
+```
+
+Then run from the project root:
+
+```bash
+conda activate trace-diagnosis
+python run_all_benchmarks_api_config.py
+```
+
+The runner converts a dataset to graphs if its expected graph file is missing, runs diagnosis with the API config assigned to that model, and evaluates the saved predictions when `RUN_EVALUATION = True`. Diagnosis makes model API requests and may incur charges.
+
+### 14.5 Proxy
+
+No proxy is assumed by default. If the machine requires an HTTP proxy, set it before launching:
+
+```bash
+export TRACE_DIAGNOSIS_PROXY="http://127.0.0.1:7890"
+```
+
+Alternatively, assign the proxy URL to `PROXY` near the top of the Python script. Use the address and port of a proxy running on the machine executing the script.
+
+### 14.6 Outputs and Resumption
+
+Graph files are shared across model runs because graph conversion is dataset-dependent rather than model-dependent. Prediction checkpoints and evaluation reports are isolated by dataset, model identifier, API-config filename, endpoint fingerprint, experiment tag, and diagnosis settings.
+
+The output structure is:
+
+```text
+outputs/
+└── notebook_independent/
+    ├── graphs/
+    │   └── <dataset>/
+    │       └── all_edges__full.jsonl
+    └── runs/
+        └── <dataset>/
+            └── <experiment-tag>_<model>_<api-config>_<run-id>/
+                ├── predictions.json
+                └── evaluation.json
+```
+
+Re-running the same configuration resumes its matching checkpoint. Different API config files have separate run directories, even if they specify the same model identifier. Keep the experiment tag and dataset settings unchanged when resuming an interrupted run. Change `EXPERIMENT_TAG` when starting a new experiment that should not reuse previous checkpoints.
+
+Before reporting results, inspect `coverage`, `evaluation_status`, and the evaluated sample count in each `evaluation.json`.
