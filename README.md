@@ -589,26 +589,3 @@ export TRACE_DIAGNOSIS_PROXY="http://127.0.0.1:7890"
 ```
 
 Alternatively, assign the proxy URL to `PROXY` near the top of the Python script. Use the address and port of a proxy running on the machine executing the script.
-
-### 14.6 Outputs and Resumption
-
-Graph files are shared across model runs because graph conversion is dataset-dependent rather than model-dependent. Prediction checkpoints and evaluation reports are isolated by dataset, model identifier, API-config filename, endpoint fingerprint, experiment tag, and diagnosis settings.
-
-The output structure is:
-
-```text
-outputs/
-└── notebook_independent/
-    ├── graphs/
-    │   └── <dataset>/
-    │       └── all_edges__full.jsonl
-    └── runs/
-        └── <dataset>/
-            └── <experiment-tag>_<model>_<api-config>_<run-id>/
-                ├── predictions.json
-                └── evaluation.json
-```
-
-Re-running the same configuration resumes its matching checkpoint. Different API config files have separate run directories, even if they specify the same model identifier. Keep the experiment tag and dataset settings unchanged when resuming an interrupted run. Change `EXPERIMENT_TAG` when starting a new experiment that should not reuse previous checkpoints.
-
-Before reporting results, inspect `coverage`, `evaluation_status`, and the evaluated sample count in each `evaluation.json`.
