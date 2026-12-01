@@ -585,7 +585,7 @@ The runner converts a dataset to graphs if its expected graph file is missing, r
 No proxy is assumed by default. If the machine requires an HTTP proxy, set it before launching:
 
 ```bash
-export TRACE_DIAGNOSIS_PROXY="http://127.0.0.1:7890"
+export TRACE_DIAGNOSIS_PROXY="http://127.0.0.1:xxxx"
 ```
 
 Alternatively, assign the proxy URL to `PROXY` near the top of the Python script. Use the address and port of a proxy running on the machine executing the script.
